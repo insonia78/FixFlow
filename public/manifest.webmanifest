@@ -1,0 +1,10 @@
+{
+  "name": "FixFlow",
+  "short_name": "FixFlow",
+  "description": "Equipment maintenance and field service",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f8f5",
+  "theme_color": "#183c34",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
