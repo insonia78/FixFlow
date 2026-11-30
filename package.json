@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "server": "node --env-file=.env.local server/index.js",
+    "dev": "concurrently --kill-others --success first \"npm:server\" \"npm:dev:client\"",
+    "dev:client": "vite --host 127.0.0.1",
+    "server": "node --env-file=server\\.env.local server/index.js",
     "build": "vite build",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@vitejs/plugin-react": "^4.4.0",
+    "concurrently": "^9.2.5",
     "vite": "^6.3.0",
     "vitest": "^4.1.12"
   }
