@@ -2,11 +2,14 @@ import express from 'express';
 import multer from 'multer';
 import { createClient } from '@supabase/supabase-js';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { MAX_ATTACHMENT_SIZE } from '../shared/attachments.js';
 
 const tables = ['equipment', 'reports', 'work_orders', 'parts', 'members', 'attachments'];
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_ATTACHMENT_SIZE, files: 1 } });
 
-export function createApp({ url, key, sessionSecret, origin, secure = false }) {
+export function createApp({ url, key, sessionSecret, origin, secure = false, maxStreamDuration = Infinity }) {
   if (!url || !key || !sessionSecret || sessionSecret.length < 32 || !origin) {
     throw new Error('SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_ORIGIN and a SESSION_SECRET of at least 32 characters are required.');
   }
@@ -164,7 +167,7 @@ export function createApp({ url, key, sessionSecret, origin, secure = false }) {
     const attachment = unwrap(await req.db.from('attachments').select('path').eq('id', req.params.id).single());
     const file = unwrap(await req.db.storage.from('fixflow-files').download(attachment.path));
     res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment', 'X-Content-Type-Options': 'nosniff' });
-    res.send(Buffer.from(await file.arrayBuffer()));
+    await pipeline(Readable.fromWeb(file.stream()), res);
   }));
   app.get('/api/workspaces/:workspaceId/events', wrap(async (req, res) => {
     const membership = unwrap(await req.db.from('members').select('workspace_id').eq('workspace_id', req.params.workspaceId).eq('user_id', req.user.id).maybeSingle());
@@ -184,12 +187,18 @@ export function createApp({ url, key, sessionSecret, origin, secure = false }) {
       }
     });
     const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15000);
-    const expires = setTimeout(() => res.end(), Math.max(1000, (req.expiresAt * 1000) - Date.now() + 1000));
+    const expires = setTimeout(() => {
+      res.write('event: reconnect\ndata: {}\n\n');
+      res.end();
+    }, Math.min(maxStreamDuration, Math.max(1000, (req.expiresAt * 1000) - Date.now() + 1000)));
     res.on('close', () => { clearInterval(keepAlive); clearTimeout(expires); req.db.removeChannel(channel); });
   }));
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     console.error('API error:', err);
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: 'Attachments must be 4 MiB or smaller.' });
+    }
     const status = err instanceof multer.MulterError ? 400 : (err.status >= 400 && err.status < 500 ? err.status : 500);
     res.status(status).json({ error: err.message || 'Internal server error.' });
   });

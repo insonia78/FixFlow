@@ -29,3 +29,32 @@ test('sign-in loads the workspace setup through the API', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Create your workspace' })).toBeVisible();
 });
+
+test('rejects oversized attachments before saving equipment', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.EventSource = class {
+      addEventListener() {}
+      close() {}
+    };
+  });
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { user: { id: 'user-1', email: 'member@example.com' } } }));
+  await page.route('**/api/memberships', route => route.fulfill({ json: [{ workspace_id: 'workspace-1', role: 'Owner', workspaces: { name: 'Test workspace' } }] }));
+  await page.route('**/api/workspaces/workspace-1/data', route => route.fulfill({ json: {
+    equipment: [], reports: [], work_orders: [], parts: [], members: [], attachments: []
+  } }));
+  let saved = false;
+  await page.route('**/api/equipment', route => {
+    saved = true;
+    return route.fulfill({ status: 500 });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add equipment' }).click();
+  await page.getByLabel('Equipment name').fill('Pump');
+  await page.getByLabel('Asset ID').fill('PUMP-1');
+  await page.getByLabel('Image or document').setInputFiles({
+    name: 'large.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(4 * 1024 * 1024 + 1)
+  });
+  await page.getByRole('button', { name: 'Save equipment' }).click();
+  await expect(page.getByRole('status')).toContainText('Attachments must be 4 MiB or smaller.');
+  expect(saved).toBe(false);
+});

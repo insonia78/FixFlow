@@ -57,14 +57,24 @@ export function useWorkspace() {
     setLive(false);
     setData({ equipment: [], reports: [], work_orders: [], parts: [], members: [], attachments: [] });
     refresh().catch(error => setMessage(errorText(error)));
-    const events = api.events(workspaceId);
-    events.addEventListener('ready', () => { setLive(true); refresh().catch(error => setMessage(errorText(error))); });
-    events.addEventListener('change', event => {
-      refresh().catch(error => setMessage(errorText(error)));
-      if (JSON.parse(event.data).table === 'members') loadMemberships().catch(error => setMessage(errorText(error)));
-    });
-    events.onerror = () => { setLive(false); setMessage('Live updates unavailable. Reconnecting…'); };
-    return () => { events.close(); };
+    let events;
+    let stopped = false;
+    function connect() {
+      events = api.events(workspaceId);
+      events.addEventListener('ready', () => { setLive(true); refresh().catch(error => setMessage(errorText(error))); });
+      events.addEventListener('change', event => {
+        refresh().catch(error => setMessage(errorText(error)));
+        if (JSON.parse(event.data).table === 'members') loadMemberships().catch(error => setMessage(errorText(error)));
+      });
+      events.addEventListener('reconnect', () => {
+        events.close();
+        setLive(false);
+        if (!stopped) connect();
+      });
+      events.onerror = () => { setLive(false); setMessage('Live updates unavailable. Reconnecting…'); };
+    }
+    connect();
+    return () => { stopped = true; events.close(); };
   }, [workspaceId]);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('equipment');
