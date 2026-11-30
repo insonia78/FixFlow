@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Activity, ArrowRight, CheckCircle2, Wrench } from 'lucide-react';
-import { supabase } from './supabase.js';
+import { api } from './api.js';
 import { Brand, Field } from './ui.jsx';
 import { validateNewPassword } from './password.js';
 
@@ -16,13 +16,11 @@ export default function Auth({ onSession }) {
     try {
       if (mode === 'signup') validateNewPassword(password, String(form.get('confirm_password') || ''));
       if (mode === 'reset') {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
-        if (error) throw error;
+        await api.reset(email);
         setNotice('If this account exists, a reset link has been sent.');
       } else {
-        const result = mode === 'signup' ? await supabase.auth.signUp({ email, password }) : await supabase.auth.signInWithPassword({ email, password });
-        if (result.error) throw result.error;
-        if (result.data.session) onSession(result.data.session);
+        const result = mode === 'signup' ? await api.signUp(email, password) : await api.signIn(email, password);
+        if (result.user) onSession(result);
         else setNotice('Check your email to confirm your account, then sign in.');
       }
     } catch (error) { setNotice(error?.message || String(error)); } finally { setBusy(false); }

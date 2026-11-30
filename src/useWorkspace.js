@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { supabase } from './supabase.js';
+import { api } from './api.js';
 
 const errorText = error => error?.message || String(error);
 
 export function useWorkspace() {
-  const [session, setSession] = useState(null);
+  const [session, updateSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState('');
   const [recovery, setRecovery] = useState(false);
   const [memberships, setMemberships] = useState([]);
   const [workspaceId, setWorkspaceId] = useState('');
@@ -18,21 +19,30 @@ export function useWorkspace() {
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
   const [live, setLive] = useState(false);
 
+  function setSession(next) {
+    updateSession(next);
+    if (!next) {
+      setMemberships([]);
+      setWorkspaceId('');
+      setSelected(null);
+      setData({ equipment: [], reports: [], work_orders: [], parts: [], members: [], attachments: [] });
+    }
+  }
+
   useEffect(() => {
-    if (!supabase) { setLoading(false); return; }
-    supabase.auth.getSession().then(({ data, error }) => { if (error) setMessage(error.message); setSession(data.session); setLoading(false); });
-    const { data: subscription } = supabase.auth.onAuthStateChange((event, next) => {
-      setSession(next);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-      if (!next) { setMemberships([]); setWorkspaceId(''); setSelected(null); }
-    });
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const accessToken = params.get('access_token');
+    const refreshToken = params.get('refresh_token');
+    const recoveryLink = params.get('type') === 'recovery';
+    const loadSession = accessToken && refreshToken ? api.callback(accessToken, refreshToken) : api.session();
+    if (accessToken || refreshToken) history.replaceState(null, '', window.location.pathname + window.location.search);
+    loadSession.then(next => { setSession(next); if (next && recoveryLink) setRecovery(true); })
+      .catch(error => setConnectionError(errorText(error))).finally(() => setLoading(false));
     if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(error => console.error('Service worker registration failed:', error));
-    return () => subscription.subscription.unsubscribe();
   }, []);
 
   async function loadMemberships() {
-    const { data: rows, error } = await supabase.from('members').select('workspace_id, role, workspaces(id,name)').eq('user_id', session.user.id);
-    if (error) throw error;
+    const rows = await api.memberships();
     setMemberships(rows);
     setWorkspaceId(current => rows.some(row => row.workspace_id === current) ? current : rows[0]?.workspace_id || '');
   }
@@ -40,39 +50,30 @@ export function useWorkspace() {
 
   async function refresh() {
     if (!workspaceId) return;
-    const names = ['equipment', 'reports', 'work_orders', 'parts', 'members', 'attachments'];
-    const results = await Promise.all(names.map(name => supabase.from(name).select('*').eq('workspace_id', workspaceId)));
-    const failure = results.find(result => result.error);
-    if (failure) throw failure.error;
-    setData(Object.fromEntries(names.map((name, index) => [name, results[index].data])));
+    setData(await api.workspaceData(workspaceId));
   }
   useEffect(() => {
     if (!workspaceId) return;
     setLive(false);
     setData({ equipment: [], reports: [], work_orders: [], parts: [], members: [], attachments: [] });
     refresh().catch(error => setMessage(errorText(error)));
-    const channel = supabase.channel(`workspace-${workspaceId}`);
-    for (const table of ['equipment', 'reports', 'work_orders', 'parts', 'members', 'attachments']) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `workspace_id=eq.${workspaceId}` }, () => {
-        refresh().catch(error => setMessage(errorText(error)));
-        if (table === 'members') loadMemberships().catch(error => setMessage(errorText(error)));
-      });
-    }
-    channel.subscribe((status, error) => {
-      setLive(status === 'SUBSCRIBED');
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setMessage(`Live updates unavailable: ${errorText(error || status)}`);
+    const events = api.events(workspaceId);
+    events.addEventListener('ready', () => { setLive(true); refresh().catch(error => setMessage(errorText(error))); });
+    events.addEventListener('change', event => {
+      refresh().catch(error => setMessage(errorText(error)));
+      if (JSON.parse(event.data).table === 'members') loadMemberships().catch(error => setMessage(errorText(error)));
     });
-    return () => { supabase.removeChannel(channel); };
+    events.onerror = () => { setLive(false); setMessage('Live updates unavailable. Reconnecting…'); };
+    return () => { events.close(); };
   }, [workspaceId]);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('equipment');
     if (!id || !session || !memberships.length || deepLinkHandled) return;
     setDeepLinkHandled(true);
-    supabase.from('equipment').select('*').eq('id', id).maybeSingle().then(({ data: item, error }) => {
-      if (error) setMessage(errorText(error));
-      else if (!item) setMessage('Equipment not found or you do not have access to it.');
+    api.equipment(id).then(item => {
+      if (!item) setMessage('Equipment not found or you do not have access to it.');
       else { setWorkspaceId(item.workspace_id); setSelected(item); setPage('Equipment'); }
-    });
+    }).catch(error => setMessage(errorText(error)));
   }, [session, memberships, deepLinkHandled]);
   useEffect(() => {
     if (!selected) return;
@@ -87,7 +88,7 @@ export function useWorkspace() {
   }, [selected?.id]);
 
   return {
-    session, setSession, loading, recovery, setRecovery, memberships,
+    session, setSession, loading, connectionError, recovery, setRecovery, memberships,
     workspaceId, setWorkspaceId, data, page, setPage, selected, setSelected,
     message, setMessage, qr, live, loadMemberships, refresh
   };
