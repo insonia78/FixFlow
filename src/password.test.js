@@ -1,13 +1,14 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, expect, it } from 'vitest';
 import { validateNewPassword } from './password.js';
 
-test('new passwords require a matching confirmation', () => {
-  assert.throws(() => validateNewPassword('password123', 'different123'), /Passwords do not match/);
-  assert.throws(() => validateNewPassword('password123', ''), /Passwords do not match/);
-  assert.doesNotThrow(() => validateNewPassword('password123', 'password123'));
-});
+describe('validateNewPassword', () => {
+  it('requires a matching confirmation', () => {
+    expect(() => validateNewPassword('password123', 'different123')).toThrow(/Passwords do not match/);
+    expect(() => validateNewPassword('password123', '')).toThrow(/Passwords do not match/);
+    expect(() => validateNewPassword('password123', 'password123')).not.toThrow();
+  });
 
-test('confirmation does not bypass the minimum password length', () => {
-  assert.throws(() => validateNewPassword('short', 'short'), /at least 8 characters/);
+  it('does not allow confirmation to bypass the minimum password length', () => {
+    expect(() => validateNewPassword('short', 'short')).toThrow(/at least 8 characters/);
+  });
 });
