@@ -5,5 +5,7 @@ export function formatDate(value) {
 }
 
 export function operationalPercent(equipment) {
-  return equipment.length ? Math.round(equipment.filter(item => item.status === 'Operational').length / equipment.length * 100) : 0;
+  return equipment.length
+    ? Math.round((equipment.filter((item) => item.status === 'Operational').length / equipment.length) * 100)
+    : 0;
 }

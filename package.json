@@ -8,6 +8,9 @@
     "dev:client": "vite --host 127.0.0.1",
     "server": "node --env-file=server\\.env.local server/index.js",
     "build": "vite build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"
@@ -22,9 +25,14 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.1",
     "@vitejs/plugin-react": "^4.4.0",
     "concurrently": "^9.2.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.1",
     "vite": "^6.3.0",
     "vitest": "^4.1.12"
   }

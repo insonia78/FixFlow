@@ -18,10 +18,8 @@ describe('formatDate', () => {
 describe('operationalPercent', () => {
   it('handles an empty registry and calculates the operational share', () => {
     expect(operationalPercent([])).toBe(0);
-    expect(operationalPercent([
-      { status: 'Operational' },
-      { status: 'Needs Inspection' },
-      { status: 'Operational' }
-    ])).toBe(67);
+    expect(
+      operationalPercent([{ status: 'Operational' }, { status: 'Needs Inspection' }, { status: 'Operational' }])
+    ).toBe(67);
   });
 });

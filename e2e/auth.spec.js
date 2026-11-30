@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 test('new account form validates matching passwords before submission', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ status: 401, json: { error: 'Authentication required.' } }));
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 401, json: { error: 'Authentication required.' } })
+  );
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 
@@ -17,12 +19,14 @@ test('new account form validates matching passwords before submission', async ({
 });
 
 test('sign-in loads the workspace setup through the API', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ status: 401, json: { error: 'Authentication required.' } }));
-  await page.route('**/api/auth/sign-in', async route => {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 401, json: { error: 'Authentication required.' } })
+  );
+  await page.route('**/api/auth/sign-in', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ email: 'member@example.com', password: 'password123' });
     await route.fulfill({ json: { user: { id: 'user-1', email: 'member@example.com' } } });
   });
-  await page.route('**/api/memberships', route => route.fulfill({ json: [] }));
+  await page.route('**/api/memberships', (route) => route.fulfill({ json: [] }));
   await page.goto('/');
   await page.getByLabel('Email address').fill('member@example.com');
   await page.getByLabel('Password *', { exact: true }).fill('password123');
@@ -37,13 +41,26 @@ test('rejects oversized attachments before saving equipment', async ({ page }) =
       close() {}
     };
   });
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { user: { id: 'user-1', email: 'member@example.com' } } }));
-  await page.route('**/api/memberships', route => route.fulfill({ json: [{ workspace_id: 'workspace-1', role: 'Owner', workspaces: { name: 'Test workspace' } }] }));
-  await page.route('**/api/workspaces/workspace-1/data', route => route.fulfill({ json: {
-    equipment: [], reports: [], work_orders: [], parts: [], members: [], attachments: []
-  } }));
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ json: { user: { id: 'user-1', email: 'member@example.com' } } })
+  );
+  await page.route('**/api/memberships', (route) =>
+    route.fulfill({ json: [{ workspace_id: 'workspace-1', role: 'Owner', workspaces: { name: 'Test workspace' } }] })
+  );
+  await page.route('**/api/workspaces/workspace-1/data', (route) =>
+    route.fulfill({
+      json: {
+        equipment: [],
+        reports: [],
+        work_orders: [],
+        parts: [],
+        members: [],
+        attachments: []
+      }
+    })
+  );
   let saved = false;
-  await page.route('**/api/equipment', route => {
+  await page.route('**/api/equipment', (route) => {
     saved = true;
     return route.fulfill({ status: 500 });
   });
@@ -52,7 +69,9 @@ test('rejects oversized attachments before saving equipment', async ({ page }) =
   await page.getByLabel('Equipment name').fill('Pump');
   await page.getByLabel('Asset ID').fill('PUMP-1');
   await page.getByLabel('Image or document').setInputFiles({
-    name: 'large.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(4 * 1024 * 1024 + 1)
+    name: 'large.bin',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.alloc(4 * 1024 * 1024 + 1)
   });
   await page.getByRole('button', { name: 'Save equipment' }).click();
   await expect(page.getByRole('status')).toContainText('Attachments must be 4 MiB or smaller.');

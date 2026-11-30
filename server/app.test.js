@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
   const from = vi.fn(() => ({ select }));
   const download = vi.fn();
   const removeChannel = vi.fn();
-  const channel = { on: vi.fn().mockReturnThis(), subscribe: vi.fn(callback => callback('SUBSCRIBED')) };
+  const channel = { on: vi.fn().mockReturnThis(), subscribe: vi.fn((callback) => callback('SUBSCRIBED')) };
   const createClient = vi.fn(() => ({
     auth: {
       signInWithPassword: vi.fn().mockResolvedValue({ data: { session, user }, error: null }),
@@ -34,19 +34,26 @@ describe('Express API', () => {
   const headers = { origin, 'X-FixFlow-Request': '1', 'Content-Type': 'application/json' };
 
   beforeAll(async () => {
-    const app = createApp({ url: 'https://example.supabase.co', key: 'test-key', sessionSecret: 'a'.repeat(32), origin, maxStreamDuration: 50 });
-    server = await new Promise(resolve => {
+    const app = createApp({
+      url: 'https://example.supabase.co',
+      key: 'test-key',
+      sessionSecret: 'a'.repeat(32),
+      origin,
+      maxStreamDuration: 50
+    });
+    server = await new Promise((resolve) => {
       const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
     });
     base = `http://127.0.0.1:${server.address().port}`;
   });
-  afterAll(() => new Promise(resolve => server.close(resolve)));
+  afterAll(() => new Promise((resolve) => server.close(resolve)));
   beforeEach(() => vi.clearAllMocks());
 
   it('rejects unauthenticated access and cross-origin mutations', async () => {
     expect((await fetch(`${base}/api/memberships`)).status).toBe(401);
     const response = await fetch(`${base}/api/auth/sign-in`, {
-      method: 'POST', headers: { ...headers, origin: 'https://untrusted.example' },
+      method: 'POST',
+      headers: { ...headers, origin: 'https://untrusted.example' },
       body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
     });
     expect(response.status).toBe(403);
@@ -55,7 +62,9 @@ describe('Express API', () => {
 
   it('keeps tokens in an encrypted cookie and uses the user token for database access', async () => {
     const login = await fetch(`${base}/api/auth/sign-in`, {
-      method: 'POST', headers, body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
     });
     expect(login.status).toBe(200);
     expect(await login.json()).toEqual({ user: mocks.user });
@@ -81,14 +90,21 @@ describe('Express API', () => {
 
   it('accepts a 4 MiB attachment and rejects one byte more', async () => {
     const login = await fetch(`${base}/api/auth/sign-in`, {
-      method: 'POST', headers, body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
     });
     const cookie = login.headers.get('set-cookie').split(';')[0];
-    for (const [size, status] of [[4 * 1024 * 1024, 400], [4 * 1024 * 1024 + 1, 413]]) {
+    for (const [size, status] of [
+      [4 * 1024 * 1024, 400],
+      [4 * 1024 * 1024 + 1, 413]
+    ]) {
       const body = new FormData();
       body.append('file', new Blob([new Uint8Array(size)]), 'file.bin');
       const response = await fetch(`${base}/api/attachments`, {
-        method: 'POST', headers: { origin, 'X-FixFlow-Request': '1', cookie }, body
+        method: 'POST',
+        headers: { origin, 'X-FixFlow-Request': '1', cookie },
+        body
       });
       expect(response.status).toBe(status);
       if (status === 413) expect((await response.json()).error).toBe('Attachments must be 4 MiB or smaller.');
@@ -97,7 +113,9 @@ describe('Express API', () => {
 
   it('streams existing attachments larger than the new upload limit', async () => {
     const login = await fetch(`${base}/api/auth/sign-in`, {
-      method: 'POST', headers, body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
     });
     const cookie = login.headers.get('set-cookie').split(';')[0];
     const size = 5 * 1024 * 1024;
@@ -112,11 +130,17 @@ describe('Express API', () => {
 
   it('requests a clean live-update reconnection before the function timeout', async () => {
     const login = await fetch(`${base}/api/auth/sign-in`, {
-      method: 'POST', headers, body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: 'member@example.com', password: 'password123' })
     });
     const cookie = login.headers.get('set-cookie').split(';')[0];
     mocks.from.mockImplementationOnce(() => ({
-      select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { workspace_id: 'workspace-1' }, error: null }) }) }) })
+      select: () => ({
+        eq: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: { workspace_id: 'workspace-1' }, error: null }) })
+        })
+      })
     }));
     const response = await fetch(`${base}/api/workspaces/workspace-1/events`, { headers: { cookie } });
     expect(await response.text()).toContain('event: ready\ndata: {}\n\nevent: reconnect\ndata: {}\n\n');
